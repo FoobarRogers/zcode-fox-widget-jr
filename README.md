@@ -76,7 +76,7 @@
 
    **C. JR Fork 测试源**：想试本仓 fork（`FoobarRogers/zcode-fox-widget-jr`）时，市场源填分支快照
    `https://github.com/FoobarRogers/zcode-fox-widget-jr/archive/refs/heads/docs/selfcheck-and-pitfalls.zip`。
-   包内市场名是 `fox-local-jr`（作者的为 `fox-local`），两者按市场分开登记，先试不会覆盖作者版的插件与数据配置。
+   市场名与作者同为 `fox-local`，**只加载这一条源**即可；不要再同时加作者的 `fox-local`，否则同名市场会互相覆盖。
 
    > 同时装 ZCode 版时，两边各克隆一份——两个宿主盯同一个工作区，任一端重抓都会覆盖另一端。
 
