@@ -1,8 +1,8 @@
 {
-  "name": "fox-local",
-  "description": "Local marketplace for WorkBuddy狐娘小挂件 (fox-widget).",
+  "name": "fox-local-jr",
+  "description": "Fork JR 版本地市场 for WorkBuddy狐娘小挂件 (fox-widget, zcode-fox-widget-jr build).",
   "owner": {
-    "name": "zcode-fox-widget contributors"
+    "name": "FoobarRogers (fork JR)"
   },
   "metadata": {
     "version": "1.3.6"

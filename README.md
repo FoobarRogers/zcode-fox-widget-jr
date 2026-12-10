@@ -65,7 +65,7 @@
 
 ### 安装
 
-1. **加市场源（二选一）**
+1. **加市场源（三选一）**
 
    **A. 市场仓库（推荐）**：左栏「专家·技能·连接器」→「技能」→「套件」→ 右上角「新增市场」，市场源填
    `pigeon189/fox-widget-marketplace`。这是 WorkBuddy 线专用市场仓库，只放市场清单与插件副本；加一次就够，升级也走它。
@@ -73,6 +73,10 @@
    > 宿主认 `owner/repo`，拉的是默认分支 `main`，**不认 `owner/repo#分支`**。直接填源码仓库名会拉到 ZCode 线的 `main`（没有 `.codebuddy-plugin/`），市场里不会出现 `fox-widget`。确实要装分支快照时，市场源填 `https://github.com/pigeon189/zcode-fox-widget/archive/refs/heads/workbuddy.zip`。
 
    **B. 本地目录（要改代码时用）**：`git clone -b workbuddy` 后，在同一入口点「新增市场」，把**仓库绝对路径**填进市场源（指向含 `.codebuddy-plugin/marketplace.json` 的仓库根）。
+
+   **C. JR Fork 测试源**：想试本仓 fork（`FoobarRogers/zcode-fox-widget-jr`）时，市场源填分支快照
+   `https://github.com/FoobarRogers/zcode-fox-widget-jr/archive/refs/heads/docs/selfcheck-and-pitfalls.zip`。
+   包内市场名是 `fox-local-jr`（作者的为 `fox-local`），两者按市场分开登记，先试不会覆盖作者版的插件与数据配置。
 
    > 同时装 ZCode 版时，两边各克隆一份——两个宿主盯同一个工作区，任一端重抓都会覆盖另一端。
 
