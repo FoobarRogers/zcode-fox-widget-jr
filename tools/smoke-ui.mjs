@@ -3300,6 +3300,74 @@ try {
     JSON.stringify(startPos)
   )
 
+
+  // 结算状态回归：仅拦截页面的 last-turn.json，其他请求继续走真实服务。
+  // 服务端 late settlement / seq 不变已由 selftest 验证；这里验证可见 DOM。
+  const settlementBase = { ok: true, seq: 10000, turn: 'history', currency: 'CREDIT', amount: 1, credit: 1, tokens: 10, billable: true, partial: false, calls: 1 }
+  const scriptId = (await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(function(){var real=window.fetch;window.__settle=${JSON.stringify(settlementBase)};
+      window.fetch=function(u,o){if(String(u).includes('/whale/last-turn.json'))
+        return Promise.resolve(new Response(JSON.stringify(window.__settle),{headers:{'Content-Type':'application/json'}}));
+        return real.apply(this,arguments)}})()`,
+  })).identifier
+  async function settlementReload(template) {
+    const config = await fetch('http://127.0.0.1:' + PORT + '/whale/size.json', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scale: 1.5, displayMode: 'auto', bubbleOn: true, turnCostOn: true, turnCostCloseMs: 5000 }),
+    })
+    if (!config.ok) throw new Error('settlement test config failed')
+    const saved = await (await fetch('http://127.0.0.1:' + PORT + '/whale/bubble-templates.json', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'turncost', config: template }),
+    })).json()
+    if (!saved.ok) throw new Error('settlement test template failed')
+    await cdp.send('Page.reload')
+    const ready = await pollEval(cdp, "!!window.__settle && document.readyState==='complete' && !!document.querySelector('.zcwv-hint')", 30000)
+    if (!ready) throw new Error('settlement fixture not ready')
+    await new Promise(r => setTimeout(r, 2200)) // 初次 seq 对齐及模板加载
+    await cdp.eval(`(function(){var b=document.querySelector('.zcwv-bubble');window.__settleOpens=0;
+      new MutationObserver(function(ms){for(var m of ms){if(!String(m.oldValue).includes('zcwv-bubble-open') && b.classList.contains('zcwv-bubble-open'))window.__settleOpens++}})
+      .observe(b,{attributes:true,attributeFilter:['class'],attributeOldValue:true});return true})()`)
+  }
+  async function setSettlement(seq, credit, partial) {
+    const turn = { ...settlementBase, seq, turn: 'settle-' + seq, credit, amount: credit, partial, billable: credit > 0, amounts: { CREDIT: credit } }
+    await cdp.eval('window.__settle=' + JSON.stringify(turn))
+  }
+  function settlementWait(open, includes, excludes, timeout = 3500) {
+    return pollEval(cdp, `(function(){var b=document.querySelector('.zcwv-bubble');if(!b)return null;
+      var t=b.textContent;var o=b.classList.contains('zcwv-bubble-open');
+      return o===${open} && ${JSON.stringify(includes)}.every(x=>t.includes(x)) &&
+        ${JSON.stringify(excludes)}.every(x=>!t.includes(x)) ? JSON.stringify({text:t,opens:window.__settleOpens}):null})()`, timeout, 100)
+  }
+  await settlementReload(null)
+  await setSettlement(10001, 0, true)
+  const pendingBuilt = await settlementWait(true, ['0.00 积分','结算中'], [])
+  check('结算中：零积分也显示明确暂估，而非免费或 tokens', !!pendingBuilt, pendingBuilt)
+  const openedAt = Date.now()
+  await new Promise(r => setTimeout(r, 2000))
+  await setSettlement(10001, 2.5, false)
+  const finalBuilt = await settlementWait(true, ['2.50 积分'], ['结算中'])
+  check('同一 seq：内置消耗气泡原地刷新为最终积分', !!finalBuilt && JSON.parse(finalBuilt).opens === 1, finalBuilt)
+  const expired = await settlementWait(false, ['本轮 2.50'], ['结算中'], Math.max(200, openedAt + 5800 - Date.now()))
+  check('补齐结算不重置气泡原始自动关闭时间', !!expired, expired)
+  await setSettlement(10002, 4.5, true)
+  check('下一轮暂估气泡正常打开', !!(await settlementWait(true, ['4.50 积分','结算中'], [])))
+  await cdp.eval("document.querySelector('.zcwv-bubble').click()")
+  const pendingCard = await settlementWait(false, ['本轮 4.50（结算中）'], [])
+  check('关闭消耗泡后：WB积分卡明确标注本轮暂估', !!pendingCard, pendingCard)
+  await setSettlement(10002, 6.75, false)
+  const finalCard = await settlementWait(false, ['本轮 6.75'], ['结算中'])
+  check('已关闭气泡：结算完成只更新积分卡，不再弹出', !!finalCard && JSON.parse(finalCard).opens === 2, finalCard)
+  await settlementReload({ v: 2, steps: [{ modules: [{ type: 'text', text: '模板 {cost} / {credit}', size: 'A', wrap: true }] }] })
+  await setSettlement(10001, 0, true)
+  const pendingCustom = await settlementWait(true, ['模板 0.00 积分（结算中） / 0.00（结算中）'], [])
+  check('自定义模板 cost/credit 的零值也带结算标识和正确单位', !!pendingCustom, pendingCustom)
+  await setSettlement(10001, 3.5, false)
+  const finalCustom = await settlementWait(true, ['模板 3.50 积分 / 3.50'], ['结算中'])
+  check('自定义模板同一 seq 原地更新且只打开一次', !!finalCustom && JSON.parse(finalCustom).opens === 1, finalCustom)
+  await cdp.eval("document.querySelector('.zcwv-bubble').click()")
+  await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: scriptId })
+
   // （原 ⑮「接管看门狗」用例已随该修复一并回滚：实测它没有解决宿主暂停，
   //   而「接管中 6 秒无活动就交还」本身还有副作用——指针停在角色上超过 6 秒后
   //   角色会变成点不到。相关代码与自检钉桩都已移除。）
